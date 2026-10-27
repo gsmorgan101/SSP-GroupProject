@@ -8,4 +8,5 @@ The system compares different versions of the Docker CIS Benchmark documents, id
 # Project Tasks
 Task 1: Extractor
 
-:)
+Bob -> :)
+Alice -> :(
