@@ -1,4 +1,4 @@
-# SSP-GroupProject
+# SSP-GroupProject: Grayson Morgan, Logan Schmidt, Canon Shaw
 
 # Overview
 This project focuses on automatically detecting changes between security requirements documents and using those changes to guide static analysis of Dockerfiles.
