@@ -2,9 +2,9 @@
 from dataclasses import dataclass
 from pathlib import Path
 import json
-from transformers import pipeline
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
+from functools import lru_cache
 
 
 @dataclass(frozen=True)
@@ -62,12 +62,27 @@ def _source(text: str) -> str:
         raise ValueError("Source text must be a nonempty string")
     return "\nSOURCE_JSON_STRING:\n" + json.dumps(text, ensure_ascii=False)
 
-def _get_model(model_id:str,model_name:str):
-    """Must be logged in first. Load a model from the Hugging Face Hub."""
+
+@lru_cache(maxsize=1)
+def _get_model(model_id: str):
+    """Load Gemma using the available device."""
+    import torch
+    from transformers import pipeline
+
+    device = "mps" if torch.backends.mps.is_available() else -1
+
     try:
-        return pipeline(model=model_id, tokenizer=model_name)
+        return pipeline(
+            task="text-generation",
+            model=model_id,
+            device=device,
+            dtype=torch.float16 if device == "mps" else torch.float32
+        )
     except Exception as exc:
-        raise RuntimeError(f"Failed to load model {model_id} with tokenizer {model_name}: {exc}") from exc
+        raise RuntimeError(
+            f"Failed to load model {model_id}: {exc}"
+        ) from exc
+
 
 
 def build_zero_shot_prompt(text: str) -> str:
@@ -95,11 +110,86 @@ entity they govern, and verify every entry against the source. Return only the
 final JSON object; do not include reasoning or commentary.
 ''' + _source(text)
 
-def run_zero_shot_prompt(text:str):
+
+def run_zero_shot_prompt(text: str) -> str:
     prompt = build_zero_shot_prompt(text)
+    gemma_model = _get_model("google/gemma-3-1b-it")
+
+    messages = [
+        {"role": "user", "content": prompt}
+    ]
+
     try:
-        gemma_model = _get_model("google/gemma-3-1b-it","extractor")
-    except RuntimeError as exc:
-        raise RuntimeError(f"Failed to load the model: {exc}") from exc
+        result = gemma_model(
+            messages,
+            max_new_tokens=512,
+            do_sample=False
+        )
 
+        generated = result[0]["generated_text"]
 
+        # Extract the assistant's response from the chat output.
+        if isinstance(generated, list):
+            return generated[-1]["content"].strip()
+
+        return generated.strip()
+
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to generate zero-shot response: {exc}"
+        ) from exc
+
+def run_few_shot_prompt(text: str) -> str:
+    prompt = build_few_shot_prompt(text)
+    gemma_model = _get_model("google/gemma-3-1b-it")
+
+    messages = [
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        result = gemma_model(
+            messages,
+            max_new_tokens=512,
+            do_sample=False
+        )
+
+        generated = result[0]["generated_text"]
+
+        if isinstance(generated, list):
+            return generated[-1]["content"].strip()
+
+        return generated.strip()
+
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to generate few-shot response: {exc}"
+        ) from exc
+
+    
+def run_chain_of_thought_prompt(text: str) -> str:
+    prompt = build_chain_of_thought_prompt(text)
+    gemma_model = _get_model("google/gemma-3-1b-it")
+
+    messages = [
+        {"role": "user", "content": prompt}
+    ]
+
+    try:
+        result = gemma_model(
+            messages,
+            max_new_tokens=512,
+            do_sample=False
+        )
+
+        generated = result[0]["generated_text"]
+
+        if isinstance(generated, list):
+            return generated[-1]["content"].strip()
+
+        return generated.strip()
+
+    except Exception as exc:
+        raise RuntimeError(
+            f"Failed to generate chain-of-thought response: {exc}"
+        ) from exc
