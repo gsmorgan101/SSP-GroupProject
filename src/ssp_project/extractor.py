@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import json
+from transformers import pipeline
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
@@ -61,6 +62,13 @@ def _source(text: str) -> str:
         raise ValueError("Source text must be a nonempty string")
     return "\nSOURCE_JSON_STRING:\n" + json.dumps(text, ensure_ascii=False)
 
+def _get_model(model_id:str,model_name:str):
+    """Must be logged in first. Load a model from the Hugging Face Hub."""
+    try:
+        return pipeline(model=model_id, tokenizer=model_name)
+    except Exception as exc:
+        raise RuntimeError(f"Failed to load model {model_id} with tokenizer {model_name}: {exc}") from exc
+
 
 def build_zero_shot_prompt(text: str) -> str:
     """Construct a prompt without examples."""
@@ -86,3 +94,12 @@ Before answering, internally identify explicit requirements, group them by the
 entity they govern, and verify every entry against the source. Return only the
 final JSON object; do not include reasoning or commentary.
 ''' + _source(text)
+
+def run_zero_shot_prompt(text:str):
+    prompt = build_zero_shot_prompt(text)
+    try:
+        gemma_model = _get_model("google/gemma-3-1b-it","extractor")
+    except RuntimeError as exc:
+        raise RuntimeError(f"Failed to load the model: {exc}") from exc
+
+
