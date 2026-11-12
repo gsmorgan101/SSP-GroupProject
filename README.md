@@ -27,5 +27,4 @@ The system compares different versions of the Docker CIS Benchmark documents, id
 - Implement automated testing using GitHub Actions.
 - Package the application using PyInstaller.
 
-Bob -> :)
-Alice -> :(
+
