@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ssp-project"
+version = "0.1.0"
+description = "Security requirements comparison course project"
+requires-python = ">=3.11"
+dependencies = ["pypdf==6.21.4"]
+
+[project.scripts]
+ssp-prepare = "ssp_project.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
