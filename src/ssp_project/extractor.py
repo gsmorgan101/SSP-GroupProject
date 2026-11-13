@@ -118,7 +118,6 @@ def run_zero_shot_prompt(text: str) -> str:
     messages = [
         {"role": "user", "content": prompt}
     ]
-
     try:
         result = gemma_model(
             messages,
@@ -138,6 +137,7 @@ def run_zero_shot_prompt(text: str) -> str:
         raise RuntimeError(
             f"Failed to generate zero-shot response: {exc}"
         ) from exc
+    
 
 def run_few_shot_prompt(text: str) -> str:
     prompt = build_few_shot_prompt(text)
@@ -146,6 +146,7 @@ def run_few_shot_prompt(text: str) -> str:
     messages = [
         {"role": "user", "content": prompt}
     ]
+    generated = None
 
     try:
         result = gemma_model(
@@ -174,7 +175,7 @@ def run_chain_of_thought_prompt(text: str) -> str:
     messages = [
         {"role": "user", "content": prompt}
     ]
-
+    generated = None
     try:
         result = gemma_model(
             messages,

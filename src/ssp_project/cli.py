@@ -2,8 +2,11 @@
 import argparse
 import json
 from pathlib import Path
-from .extractor import (validate_documents, build_zero_shot_prompt,
-                        build_few_shot_prompt, build_chain_of_thought_prompt)
+from .extractor import (validate_documents, run_zero_shot_prompt,
+                        run_few_shot_prompt, run_chain_of_thought_prompt,
+                        build_zero_shot_prompt, build_few_shot_prompt,
+                        build_chain_of_thought_prompt)
+import yaml
 
 
 def main() -> None:
@@ -18,6 +21,7 @@ def main() -> None:
         parser.error(str(exc))
     args.output.mkdir(parents=True, exist_ok=True)
     summaries = []
+    outputs = {}
     for index, doc in enumerate(documents, 1):
         # Prefixes prevent collisions for identical input filenames.
         prefix = f"{index}-{doc.path.stem}"
@@ -28,12 +32,22 @@ def main() -> None:
             "few-shot": build_few_shot_prompt(first_page),
             "chain-of-thought": build_chain_of_thought_prompt(first_page),
         }
+        outputs = {
+            "zero-shot": run_zero_shot_prompt(first_page),
+            "few-shot": run_few_shot_prompt(first_page),
+            "chain-of-thought": run_chain_of_thought_prompt(first_page),
+        }
         (args.output / f"{prefix}-prompt-previews.json").write_text(
             json.dumps(previews, indent=2, ensure_ascii=False), encoding="utf-8")
         summaries.append({"file": doc.path.name, "pages": len(doc.pages), "characters": len(doc.text)})
     (args.output / "summary.json").write_text(json.dumps(summaries, indent=2), encoding="utf-8")
     print(json.dumps(summaries, indent=2))
     print(f"Preparation only: text and first-page prompt previews saved to {args.output}")
+    for output in outputs.keys():
+        json_string = json.loads(outputs[output])
+        with open(f"{args.output}/{output}-output.json", "w", encoding="utf-8") as f:
+            yaml.dump(json_string, f, allow_unicode=True, sort_keys=False)
+
 
 
 if __name__ == "__main__":

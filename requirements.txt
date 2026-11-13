@@ -1,3 +1,5 @@
 # Dependencies for milestone 1 only. Model/scanning dependencies come later.
 pypdf==6.21.4
 transformers==5.22.2
+torch==2.15.0
+accelerate==1.15.0
