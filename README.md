@@ -1,5 +1,11 @@
 # SSP-GroupProject
-## Group Members: Grayson Morgan, Logan Schmidt, Canon Shaw
+## Group members
+
+| Name | Auburn email | BannerID |
+| --- | --- | --- |
+| Grayson Morgan | gsm0033@auburn.edu | |
+| Logan Schmidt | los0017@auburn.edu | |
+| Canon Shaw | mcs0217@auburn.edu | |
 
 # Overview
 This project focuses on automatically detecting changes between security requirements documents and using those changes to guide static analysis of Dockerfiles.
@@ -10,7 +16,7 @@ The system compares different versions of the Docker CIS Benchmark documents, id
 ## Task 1: Extractor
 - Validate and process the input PDF documents.
 - Construct zero-shot, few-shot, and chain-of-thought prompts.
-- Use the Gemma-3-1B language model to extract key data elements (KDEs) and their associated requirements.
+- Use Gemma 3 1B Instruct (`google/gemma-3-1b-it`) to extract key data elements (KDEs) and their associated requirements.
 - Save extracted data in YAML files.
 - Save prompts and LLM outputs for documentation and evaluation.
 ## Task 2: Comparator
@@ -70,8 +76,53 @@ rules internally. A mapped rule disabled by default is enabled for that scan,
 and the CSV preserves its default severity.
 
 ## Task 4: Repository Organization
-- Maintain project documentation and dependencies.
-- Implement automated testing using GitHub Actions.
-- Package the application using PyInstaller.
 
+Use a Python 3.11 virtual environment. Install the pinned dependencies and sign
+in to Hugging Face after accepting the [Gemma model terms](https://huggingface.co/google/gemma-3-1b-it).
+Install Hadolint for your platform or give its path with `--hadolint`.
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install -e . --no-deps
+hf auth login
+ssp-run data/docker-cis-v0.pdf data/docker-cis-v2.pdf dockerfiles.zip --output outputs/pipeline
+```
+
+The executable takes the same three input paths and options. The output directory
+contains two KDE YAML files, the Gemma log, both comparison reports, the rule
+selection, and `scan-results.csv`. The first Gemma run downloads the weights to
+the Hugging Face cache. Keep the course ZIP local.
+
+### Build the executable
+
+In the configured virtual environment, use the same PyInstaller specification
+on the platform you intend to run on.
+
+```bash
+python -m pip install -e ".[package]"
+python -m PyInstaller --noconfirm packaging/ssp-run.spec
+```
+
+Keep the full `dist/ssp-run/` directory together. Run `dist/ssp-run/ssp-run` on
+Linux or `dist\ssp-run\ssp-run.exe` on Windows. The manual **Build executables**
+workflow creates separate Linux x86-64 and Windows x86-64 archives. Each archive
+contains the executable and its bundled Python dependencies. Gemma weights and
+Hadolint are supplied at runtime.
+
+### Run tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The **Python tests** GitHub Actions workflow runs this suite on Windows, macOS,
+and Linux on pushes, pull requests, and manual runs. To run the same tests after
+every successful `git pull` in your clone, activate the virtual environment
+and source the script below in Bash or Git Bash. It also covers an up-to-date
+pull. Use `unset -f git` to disable it for the current shell.
+
+```bash
+source scripts/git-pull-tests.sh
+git pull
+```
 

@@ -1,8 +1,8 @@
 # PDF preparation and Gemma extraction
 
-Copy this ZIP's contents into your cloned SSP-GroupProject folder. Keep your
-existing README.md and ASSIGNMENT.md; neither is replaced by this starter.
-Use Python 3.11 for a consistent team environment.
+Use Python 3.11 for a consistent team environment. For the complete pipeline,
+including the PyInstaller executable and its inputs, see
+[Task 4 in the README](README.md#task-4-repository-organization).
 
 ## Setup in VS Code
 
@@ -83,17 +83,11 @@ encryption, and missing text. These are application checks, not a sandbox for
 hostile PDFs. Scanned PDFs need a separate OCR step. The current size limit is
 50 MiB per document.
 
-## Assignment coverage and next steps
+## Results and tests
 
-Still needed:
-1. Comparator, executor, their tests, and real dataset scan.
-2. Final dependencies for scanning, team BannerIDs/emails in README, and PyInstaller builds.
-3. Instructor clarification on the requested local git-pull trigger.
+- [Task 1](task1-results/) contains the extracted KDEs and the Gemma log.
+- [Task 2](task2-results/) contains the element-name and requirement reports.
+- [Task 3](task3-results/) contains the compressed CSV from the full course scan.
 
-The workflow runs tests on pushes, pull requests, and manual dispatch across
-Windows, macOS, and Linux. It does not run on local git pull. No Actions run has
-been executed by this starter; results become available after your group pushes
-it to GitHub. Only Linux was tested during preparation.
-
-The course Dockerfile ZIP is needed for the final scan, not this milestone.
-Ask the instructor/TA for access while we build the earlier stages.
+The README has instructions for the hosted CI workflow and the opt-in local
+`git pull` test script. The tests in both workflows use fixtures.
