@@ -1,3 +1,4 @@
-# Dependencies for milestone 1 only. Model/scanning dependencies come later.
 pypdf==6.21.4
+PyYAML==6.0.4
 transformers==5.22.2
+torch==2.14.1
