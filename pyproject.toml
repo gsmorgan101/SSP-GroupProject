@@ -11,9 +11,11 @@ dependencies = ["pypdf==6.21.4", "PyYAML==6.0.4", "pandas==2.3.3"]
 
 [project.optional-dependencies]
 gemma = ["transformers==5.22.2", "torch==2.14.1"]
+package = ["pyinstaller==6.22.3", "pyinstaller-hooks-contrib==2026.10"]
 
 [project.scripts]
 ssp-prepare = "ssp_project.cli:main"
+ssp-run = "ssp_project.pipeline:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
