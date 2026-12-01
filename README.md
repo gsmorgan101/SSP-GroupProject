@@ -3,9 +3,9 @@
 
 | Name | Auburn email | BannerID |
 | --- | --- | --- |
-| Grayson Morgan | gsm0033@auburn.edu | |
-| Logan Schmidt | los0017@auburn.edu | |
-| Canon Shaw | mcs0217@auburn.edu | |
+| Grayson Morgan | gsm0033@auburn.edu | 904289106 |
+| Logan Schmidt | los0017@auburn.edu | 904303536 |
+| Canon Shaw | mcs0217@auburn.edu | 904295869 |
 
 # Overview
 This project focuses on automatically detecting changes between security requirements documents and using those changes to guide static analysis of Dockerfiles.

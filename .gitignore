@@ -10,3 +10,5 @@ outputs/
 .env.*
 !.env.example
 .cache/
+
+/CODEX_HANDOFF.md
