@@ -2,13 +2,19 @@
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from dataclasses import dataclass
+from functools import partial
+from itertools import islice
 import json
+import logging
 import os
 from pathlib import Path, PurePosixPath
 import re
+from shutil import which
 import subprocess
+from sys import intern
 from tempfile import TemporaryDirectory
 from typing import Iterator
 from zipfile import BadZipFile, ZipFile
@@ -37,12 +43,20 @@ _CIS_NUMBER = re.compile(r"^\d+(?:\.\d+)+\s+")
 _RULE_ID = re.compile(r"(?:DL|SC)\d{4}")
 _DOCKERFILE_NAME = re.compile(r"(?:^|[._-])dockerfile(?:$|[.\d_-])", re.IGNORECASE)
 _DOCKERFILE_START = re.compile(rb"\A(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*(?:FROM|ARG)[ \t]+", re.IGNORECASE)
+_SHORT_WORKDIR = re.compile(
+    rb"""^([ \t]*(?:ONBUILD[ \t]+)?WORKDIR[ \t]+)("[A-Za-z]?"|'[A-Za-z]?'|[A-Za-z])(?=[ \t]*\r?$)""",
+    re.MULTILINE | re.IGNORECASE,
+)
 # Native rule range in Hadolint 2.15.1. The JSON allowlist also covers ShellCheck
 # diagnostics and any additional rules available in a different Hadolint version.
 _NATIVE_RULES = {"DL1001"} | {
     f"DL{number}" for number in (*range(3000, 3068), *range(4000, 4007))
 } - {"DL3005", "DL3017", "DL3031", "DL3039", "DL4002"}
 _DEFAULT_IGNORED_RULES = {"DL1001", "DL3057"}
+_BATCH_SIZE = 512
+_MAX_WORKERS = 4
+_PROGRESS_INTERVAL = 25_000
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -99,8 +113,11 @@ def _read_rule_report(path: Path) -> set[str] | None:
 def _dockerfiles(archive: ZipFile) -> Iterator[tuple[str, bytes]]:
     seen = set()
     for member in sorted(archive.infolist(), key=lambda member: member.filename):
-        path = PurePosixPath(member.filename.replace("\\", "/"))
-        if member.is_dir() or "__MACOSX" in path.parts:
+        member_name = member.filename.replace("\\", "/")
+        if member.is_dir() or member_name.startswith("__MACOSX/"):
+            continue
+        path = PurePosixPath(member_name)
+        if "__MACOSX" in path.parts:
             continue
 
         named_dockerfile = bool(_DOCKERFILE_NAME.search(path.name))
@@ -117,26 +134,89 @@ def _dockerfiles(archive: ZipFile) -> Iterator[tuple[str, bytes]]:
         yield name, content
 
 
-def _scan_dockerfile(command: list[str], environment: dict[str, str], path: str, content: bytes) -> list[tuple[str, str]]:
-    try:
-        result = subprocess.run(command, input=content, capture_output=True, env=environment, check=False)
-    except FileNotFoundError as exc:
-        raise RuntimeError(f"Hadolint executable not found: {command[0]}") from exc
+def _group_dockerfiles(archive_path: Path) -> dict[bytes, list[str]]:
+    groups: dict[bytes, list[str]] = {}
+    with ZipFile(archive_path) as archive:
+        for path, content in _dockerfiles(archive):
+            groups.setdefault(content, []).append(path)
+    return groups
+
+
+def _batches(dockerfiles: Iterator[tuple[bytes, list[str]]]) -> Iterator[list[tuple[bytes, list[str]]]]:
+    while batch := list(islice(dockerfiles, _BATCH_SIZE)):
+        yield batch
+
+
+def _run_batch(command: list[str], environment: dict[str, str], contents: list[bytes]) -> subprocess.CompletedProcess:
+    # Use short, generated filenames to stay below command-line limits and to
+    # keep archive member paths out of the temporary filesystem.
+    with TemporaryDirectory() as directory:
+        names = []
+        for index, content in enumerate(contents):
+            filename = str(index)
+            names.append(filename)
+            (Path(directory) / filename).write_bytes(content)
+        try:
+            return subprocess.run(
+                [*command, *names], cwd=directory, capture_output=True, env=environment, check=False
+            )
+        except FileNotFoundError as exc:
+            raise RuntimeError(f"Hadolint executable not found: {command[0]}") from exc
+
+
+def _scan_batch(
+    command: list[str], environment: dict[str, str], selected: set[str] | None,
+    batch: list[tuple[bytes, list[str]]],
+) -> list[tuple[str, str, str, int]]:
+    result = _run_batch(command, environment, [content for content, _ in batch])
+    first_path = batch[0][1][0]
+    if result.returncode and b"Hadolint.Rule.DL3000" in result.stderr and b"Index too large" in result.stderr:
+        # Hadolint 2.15.1 indexes past the end of short WORKDIR arguments.
+        # Isolate the input, then spell its relative path with a ./ prefix so
+        # Hadolint can report DL3000 and continue running its other rules.
+        if len(batch) > 1:
+            middle = len(batch) // 2
+            return (
+                _scan_batch(command, environment, selected, batch[:middle])
+                + _scan_batch(command, environment, selected, batch[middle:])
+            )
+        content, paths = batch[0]
+        corrected, replacements = _SHORT_WORKDIR.subn(
+            lambda match: match[1] + b"./" + match[2].strip(b"\"'"),
+            content,
+        )
+        if replacements:
+            _logger.warning("Retrying %s path(s) with a WORKDIR spelling workaround at %s.", len(paths), first_path)
+            result = _run_batch(command, environment, [corrected])
     if result.returncode:
         details = result.stderr.decode(errors="replace").strip()
-        raise RuntimeError(f"Hadolint exited with status {result.returncode} for {path}: {details}")
+        raise RuntimeError(f"Hadolint exited with status {result.returncode} in the batch starting at {first_path}: {details}")
     try:
         findings = json.loads(result.stdout)
     except (UnicodeError, ValueError) as exc:
-        raise RuntimeError(f"Hadolint returned invalid JSON for {path}") from exc
-    if not isinstance(findings, list) or any(
-        not isinstance(finding, dict)
-        or not isinstance(finding.get("code"), str)
-        or not isinstance(finding.get("level"), str)
-        for finding in findings
-    ):
-        raise RuntimeError(f"Hadolint returned invalid findings for {path}")
-    return [(finding["code"], finding["level"]) for finding in findings]
+        raise RuntimeError(f"Hadolint returned invalid JSON in the batch starting at {first_path}") from exc
+    if not isinstance(findings, list):
+        raise RuntimeError(f"Hadolint returned invalid findings in the batch starting at {first_path}")
+    names = {str(index): paths for index, (_, paths) in enumerate(batch)}
+    counts: Counter[tuple[str, str, str]] = Counter()
+    for finding in findings:
+        if (
+            not isinstance(finding, dict)
+            or not isinstance(finding.get("code"), str)
+            or not isinstance(finding.get("level"), str)
+            or not isinstance(finding.get("file"), str)
+            or finding["file"] not in names
+        ):
+            raise RuntimeError(f"Hadolint returned an invalid finding in the batch starting at {first_path}")
+        rule = intern(finding["code"])
+        if selected is None or rule in selected:
+            severity = "ignore" if rule in _DEFAULT_IGNORED_RULES else intern(finding["level"])
+            counts[finding["file"], severity, rule] += 1
+    return [
+        (path, severity, rule, count)
+        for (filename, severity, rule), count in counts.items()
+        for path in names[filename]
+    ]
 
 
 def scan_dockerfile_zip(
@@ -149,13 +229,23 @@ def scan_dockerfile_zip(
     """Run Hadolint on ZIP members and count findings by path, severity, and rule."""
     selected = _read_rule_report(rules_path)
     environment = {key: value for key, value in os.environ.items() if not key.upper().startswith("HADOLINT_")}
-    counts: Counter[tuple[str, str, str]] = Counter()
+    executable = which(hadolint)
+    command = [str(Path(executable).resolve()) if executable else hadolint]
+    workers = min(_MAX_WORKERS, os.cpu_count() or 1)
+    rows = []
     scanned = 0
+    dockerfiles = _group_dockerfiles(archive_path)
+    if not dockerfiles:
+        raise ValueError(f"No Dockerfiles found in {archive_path}")
+    _logger.info(
+        "Found %s Dockerfiles with %s unique contents.",
+        f"{sum(map(len, dockerfiles.values())):,}", f"{len(dockerfiles):,}",
+    )
 
-    with TemporaryDirectory() as directory, ZipFile(archive_path) as archive:
+    with TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=workers) as pool:
         config = Path(directory) / "hadolint.yaml"
         config.write_text("{}\n", encoding="utf-8")
-        command = [hadolint, "--config", str(config), "--format", "json", "--no-fail", "--disable-ignore-pragma"]
+        command.extend(("--config", str(config.resolve()), "--format", "json", "--no-fail", "--disable-ignore-pragma"))
         for registry in trusted_registries:
             command.extend(("--trusted-registry", registry))
         if selected is not None:
@@ -163,19 +253,22 @@ def scan_dockerfile_zip(
                 command.extend(("--ignore", rule))
             for rule in sorted(selected & _DEFAULT_IGNORED_RULES):
                 command.extend(("--info", rule))
-        command.append("-")
+        scan_batch = partial(_scan_batch, command, environment, selected)
+        batches = _batches(iter(dockerfiles.items()))
+        # Submit only as many batches as the workers can process at once.
+        while group := list(islice(batches, workers)):
+            for batch_rows in pool.map(scan_batch, group):
+                rows.extend(batch_rows)
+            completed = sum(len(paths) for batch in group for _, paths in batch)
+            if (scanned + completed) // _PROGRESS_INTERVAL > scanned // _PROGRESS_INTERVAL:
+                _logger.info("Scanned %s Dockerfiles so far.", f"{scanned + completed:,}")
+            scanned += completed
 
-        for path, content in _dockerfiles(archive):
-            scanned += 1
-            for rule, severity in _scan_dockerfile(command, environment, path, content):
-                if selected is None or rule in selected:
-                    default_severity = "ignore" if rule in _DEFAULT_IGNORED_RULES else severity
-                    counts[path, default_severity, rule] += 1
-
-    if not scanned:
-        raise ValueError(f"No Dockerfiles found in {archive_path}")
-    rows = [(*finding, count) for finding, count in sorted(counts.items())]
-    return DataFrame(rows, columns=SCAN_COLUMNS)
+    rows.sort()
+    results = DataFrame(rows, columns=SCAN_COLUMNS)
+    results.attrs["dockerfiles_scanned"] = scanned
+    results.attrs["unique_dockerfiles_scanned"] = len(dockerfiles)
+    return results
 
 
 def write_scan_csv(results: DataFrame, output: Path) -> None:
@@ -192,6 +285,7 @@ def main() -> None:
     parser.add_argument("--hadolint", default="hadolint", help="Hadolint executable name or path")
     parser.add_argument("--trusted-registry", action="append", default=[], help="Registry allowed by DL3026; repeat as needed")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     outputs = (args.output / RULE_REPORT, args.output / SCAN_REPORT)
     try:
@@ -215,6 +309,7 @@ def main() -> None:
     except (BadZipFile, OSError, RuntimeError, ValueError) as exc:
         parser.error(str(exc))
 
+    print(f"Scanned {results.attrs['dockerfiles_scanned']:,} Dockerfiles.")
     for output in outputs:
         print(output)
 

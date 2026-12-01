@@ -38,12 +38,21 @@ python -m ssp_project.executor task2-results/element-name-differences.txt \
 ```
 
 Use `--hadolint /path/to/hadolint` when the executable is outside `PATH`. The
-executor sends each Dockerfile directly to Hadolint and writes `hadolint-rules.txt`
-and `scan-results.csv`. `FilePath` is the path inside the ZIP, and `COUNT` is the
-number of findings for that path and rule. The course ZIP stays local.
+executor lints Dockerfiles in batches and writes `hadolint-rules.txt` and
+`scan-results.csv`. `FilePath` is the path inside the ZIP, and `COUNT` is the
+number of findings for that path and rule. Byte-identical Dockerfiles share one
+Hadolint run and keep separate paths in the CSV. The course ZIP stays local.
 
-The files in [task3-results](task3-results/) record the v0/v2 rule selection and
-a scan of three demo Dockerfiles. Use the course ZIP for the final scan.
+If a short relative `WORKDIR` triggers Hadolint's `DL3000` crash, the executor
+isolates the affected Dockerfile and retries a temporary copy with a `./`
+prefix. Hadolint can then report the relative-path finding and finish the scan.
+
+The [course scan ZIP](task3-results/course-scan-results.zip) contains the full
+`scan-results.csv` from Hadolint 2.15.1. The v0/v2 comparison produced
+`NO MAPPING FOUND`, so the scan used the full default rule set on all 397,567
+course Dockerfile paths. It produced 1,207,557 CSV rows, including 2,546
+`DL1000` parse errors. The [demo CSV](task3-results/demo-scan-results.csv)
+is the separate three-Dockerfile fixture run.
 
 | CIS Dockerfile recommendation | Hadolint diagnostic |
 | --- | --- |
