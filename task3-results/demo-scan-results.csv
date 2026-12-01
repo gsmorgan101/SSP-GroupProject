@@ -1,0 +1,6 @@
+FilePath,DefaultSeverity,RULEID,COUNT
+multi-stage/Dockerfile,info,DL3066,1
+multi-stage/Dockerfile,warning,DL3002,1
+multi-stage/Dockerfile,warning,DL3007,2
+packages/Dockerfile,info,DL3019,1
+packages/Dockerfile,warning,DL3018,1

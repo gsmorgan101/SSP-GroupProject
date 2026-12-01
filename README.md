@@ -28,10 +28,38 @@ report uses `NAME,REQU` rows with standard CSV quoting and no header. It include
 added and removed pairs, so a rewritten requirement produces one row for each version.
 Each report uses the assignment's exact message when its comparison finds no differences.
 
-## Task 3: Executer
-- Map identified differences to relevant Handolint rules.
-- Execute Handolint against the provided Dockerfiles.
-- Generate scan results and export them to a CSV file.
+## Task 3: Executor
+
+Install the project dependencies and [Hadolint](https://github.com/hadolint/hadolint/releases/tag/v2.15.1), then run the executor with the Task 2 reports and the Dockerfile ZIP.
+
+```bash
+python -m ssp_project.executor task2-results/element-name-differences.txt \
+  task2-results/requirement-differences.txt /path/to/dockerfiles.zip --output outputs/scan
+```
+
+Use `--hadolint /path/to/hadolint` when the executable is outside `PATH`. The
+executor sends each Dockerfile directly to Hadolint and writes `hadolint-rules.txt`
+and `scan-results.csv`. `FilePath` is the path inside the ZIP, and `COUNT` is the
+number of findings for that path and rule. The course ZIP stays local.
+
+The files in [task3-results](task3-results/) record the v0/v2 rule selection and
+a scan of three demo Dockerfiles. Use the course ZIP for the final scan.
+
+| CIS Dockerfile recommendation | Hadolint diagnostic |
+| --- | --- |
+| 4.1 Create a container user | `DL3002` flags a final root user. |
+| 4.2 Use trusted base images | `DL3026` checks base image registries. Supply each allowed registry with `--trusted-registry`. |
+| 4.3 Avoid unnecessary packages | `DL3015` checks for `apt-get install --no-install-recommends`. |
+| 4.6 Add a health check | `DL3057` flags a missing `HEALTHCHECK`. |
+| 4.7 Avoid standalone package updates | `DL3009` checks whether an APT update leaves package lists behind. |
+| 4.9 Prefer `COPY` to `ADD` | `DL3020` checks for `ADD` used to copy files or folders. |
+
+`NO DIFFERENCES FOUND` and `NO MAPPING FOUND` use Hadolint's full default rule
+set. In mapped mode, the executor passes ignore flags for nonselected native
+rules and retains only selected diagnostics. Hadolint still evaluates its
+rules internally. A mapped rule disabled by default is enabled for that scan,
+and the CSV preserves its default severity.
+
 ## Task 4: Repository Organization
 - Maintain project documentation and dependencies.
 - Implement automated testing using GitHub Actions.
