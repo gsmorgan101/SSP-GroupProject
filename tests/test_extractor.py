@@ -1,10 +1,14 @@
+from io import StringIO
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
-from ssp_project.extractor import (validate_documents, build_zero_shot_prompt,
-    build_few_shot_prompt, build_chain_of_thought_prompt)
+import yaml
+from ssp_project.extractor import (Document, validate_documents, build_zero_shot_prompt,
+    build_few_shot_prompt, build_chain_of_thought_prompt, extract_kdes, identify_kdes,
+    parse_kde_response, write_llm_log)
 
 
 def make_pdf(path, text=True, encrypted=False):
@@ -106,3 +110,68 @@ class ExtractorTests(unittest.TestCase):
             with self.subTest(builder=builder.__name__):
                 with self.assertRaises(ValueError):
                     builder('   ')
+
+    def test_parse_kde_response(self):
+        valid = '{"element1": {"name": " Container user ", "requirements": ["4.1"]}}'
+        self.assertEqual(
+            parse_kde_response('```json\n' + valid + '\n```'),
+            {"element1": {"name": "Container user", "requirements": ["4.1"]}},
+        )
+        for malformed in ('invalid', '[]', '{"element1": {"name": "User"}}',
+                          '{"element1": {"name": "User", "requirements": [4.1]}}'):
+            with self.subTest(malformed=malformed):
+                with self.assertRaises(ValueError):
+                    parse_kde_response(malformed)
+
+    def test_write_llm_log(self):
+        log = StringIO()
+        write_llm_log(log, "Use the best topic", "few-shot", " User", source="CIS 4.1")
+        self.assertEqual(
+            log.getvalue(),
+            "*LLM Name*\ngoogle/gemma-3-1b-it\n*Prompt Used*\nUse the best topic\n"
+            "*Prompt Type*\nfew-shot\n*LLM Output*\n User\n*Source*\nCIS 4.1\n\n",
+        )
+
+    def test_identify_kdes_aggregates_votes_and_preserves_source(self):
+        source = {"4.1": "Create a user", "4.2": "Limit privileges", "4.3": "Check image"}
+        with patch("ssp_project.extractor._RECOMMENDATIONS_PER_BATCH", 2), patch(
+            "ssp_project.extractor._select_topics",
+            side_effect=[
+                [" User", "Health", "Health", "User", "Secrets", "Health"],
+                ["Image", "Image", "Secrets"],
+            ],
+        ) as select:
+            data = identify_kdes(source, source="test PDF", log=StringIO(), responses={})
+        self.assertEqual([len(call.args[0]) for call in select.call_args_list], [6, 3])
+        self.assertEqual(
+            data,
+            {
+                "element1": {"name": "Container logging and health checks", "requirements": ["4.1 Create a user"]},
+                "element2": {"name": "Container users and privileges", "requirements": ["4.2 Limit privileges"]},
+                "element3": {"name": "Container images and builds", "requirements": ["4.3 Check image"]},
+            },
+        )
+
+    def test_extract_kdes_writes_separate_yaml_and_logs_both_inputs(self):
+        title = "Ensure that a user for the container has been created"
+        document = Document(self.pdf, (f"4.1 {title}\n(Manual)\nProfile Applicability:",))
+        with patch(
+            "ssp_project.extractor._select_topics", return_value=["User", "Health", "Secrets"]
+        ) as select:
+            first, second = extract_kdes((document, document), self.root)
+        select.assert_called_once()
+        self.assertNotEqual(first, second)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        self.assertEqual(
+            yaml.safe_load(first.read_text(encoding="utf-8")),
+            {"element1": {"name": "Container users and privileges", "requirements": [f"4.1 {title}"]}},
+        )
+        log = (self.root / "gemma-responses.txt").read_text(encoding="utf-8")
+        self.assertEqual(log.count("*LLM Output*"), 6)
+
+    def test_invalid_model_response_does_not_publish_yaml(self):
+        document = Document(self.pdf, ("4.1 Configure the user\n(Manual)\nProfile Applicability:",))
+        with patch("ssp_project.extractor._select_topics", return_value=["Unknown", "User", "User"]):
+            with self.assertRaisesRegex(ValueError, "invalid topic.*4.1"):
+                extract_kdes((document, document), self.root)
+        self.assertFalse(list(self.root.glob("*.yaml")))

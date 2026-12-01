@@ -7,7 +7,10 @@ name = "ssp-project"
 version = "0.1.0"
 description = "Security requirements comparison course project"
 requires-python = ">=3.11"
-dependencies = ["pypdf==6.21.4"]
+dependencies = ["pypdf==6.21.4", "PyYAML==6.0.4"]
+
+[project.optional-dependencies]
+gemma = ["transformers==5.22.2", "torch==2.14.1"]
 
 [project.scripts]
 ssp-prepare = "ssp_project.cli:main"
