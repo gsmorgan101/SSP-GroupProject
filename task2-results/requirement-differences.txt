@@ -1,0 +1,27 @@
+Container logging and health checks,2.13 Ensure centralized and remote logging is configured
+Container logging and health checks,2.14 Ensure centralized and remote logging is configured
+Container logging and health checks,2.15 Ensure live restore is enabled
+Container logging and health checks,2.16 Ensure live restore is enabled
+Container networking,2.10 Enable user namespace support
+Container networking,2.10 Ensure the default cgroup usage has been confirmed
+Container networking,2.11 Ensure base device size is not changed until needed
+Container networking,2.11 Ensure the default cgroup usage has been confirmed
+Container networking,2.12 Ensure base device size is not changed until needed
+Container networking,2.16 Ensure Userland Proxy is Disabled
+Container networking,2.17 Ensure Userland Proxy is Disabled
+Container networking,2.7 Ensure TLS authentication for Docker daemon is configured
+Container networking,2.7 Ensure devicemapper storage driver is not used
+Container networking,2.8 Ensure TLS authentication for Docker daemon is configured
+Container networking,2.9 Enable user namespace support
+Container resources and lifecycle,2.14 Ensure containers are restricted from acquiring new privileges
+Container resources and lifecycle,2.15 Ensure containers are restricted from acquiring new privileges
+Container resources and lifecycle,2.17 Ensure that a daemon-wide custom seccomp profile is applied if appropriate
+Container resources and lifecycle,2.18 Ensure that a daemon-wide custom seccomp profile is applied if appropriate
+Container resources and lifecycle,2.18 Ensure that experimental features are not implemented in production
+Container resources and lifecycle,2.19 Ensure that experimental features are not implemented in production
+Container resources and lifecycle,2.8 Ensure the default ulimit is configured appropriately
+Container resources and lifecycle,2.9 Ensure the default ulimit is configured appropriately
+Docker access and authentication,2.12 Ensure that authorization for Docker client commands is enabled
+Docker access and authentication,2.13 Ensure that authorization for Docker client commands is enabled
+Docker auditing,1.1.9 Ensure auditing is configured for Docker files and directories - docker.sock
+Docker auditing,1.1.9 Ensure auditing is configured for Docker files and directories - docker.socket
