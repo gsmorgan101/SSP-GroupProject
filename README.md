@@ -128,4 +128,4 @@ git pull
 
 ### AI Attribution Statement
 
-The authors would like to acknowledge the use of ChatGPT and Codex, a language model developed by OpenAI, in the preparation of this assignment. Codex and ChatGPT were used in the following ways in this assignment: breaking down the project into workable chunks, understanding what tasks were doing (Gemma, parsing, etc), a majority of the coding and explanations (including commands) in markdown files. All implementations were thoroughly reviewed to ensure our understanding of the assignment.
+The authors would like to acknowledge the use of ChatGPT and Codex, a language model developed by OpenAI, in the preparation of this assignment. Codex and ChatGPT were used in the following ways in this assignment: breaking down the project into workable chunks, understanding what tasks were doing (Gemma, parsing, Hadolint etc), a majority of the coding and explanations (including commands) in markdown files. All implementations were thoroughly reviewed to ensure our understanding of the assignment.
